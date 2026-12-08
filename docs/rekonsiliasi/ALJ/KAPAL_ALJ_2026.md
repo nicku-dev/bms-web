@@ -21,3 +21,4 @@
 - Pada file `Kapal ALJ.xlsx`, `Biaya Perjalanan Dinas` Q4 tampil `0,00` sedangkan di Web SIT4 terisi `Rp 10.060.672,00`.
 - **Bukti Langsung dari File Excel Odoo ALJ:** Sheet **`Data3`** sel **`A1`** pada `Kapal ALJ.xlsx` mengalami error **`#SPILL!`** (sama persis dengan kasus `BMS - Kapal BMS.xlsx`), sehingga rumus proporsional di Excel Odoo jatuh ke `IFERROR(..., 0)` dan menampilkan `0`.
 - **Kesimpulan:** Perhitungan proporsional pada Web SIT4 sudah **benar** dan tidak terdampak error `#SPILL!`.
+
