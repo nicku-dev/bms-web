@@ -314,7 +314,6 @@ class FastMatrixCompiler:
                         )
                         if is_ho_col:
                             is_fps_ho = 'FPS' in self.template_name.upper()
-                            is_bms_ho = 'BMS' in self.template_name.upper()
                             if is_fps_ho:
                                 # For FPS Head Office (matches Odoo FPS_HO.xlsx):
                                 # Only Finance Costs (Biaya Keuangan) and Tax (Taksiran Pajak) belong in HO.
@@ -333,11 +332,11 @@ class FastMatrixCompiler:
                                     vessel_df = df[df['vessel_name'].isin(['ALL', 'Head Office', 'HO'])]
                                 else:
                                     vessel_df = df.iloc[0:0]
-                            elif is_bms_ho:
-                                # For BMS Head Office (matches Odoo BMS - Head Office.xlsx):
-                                # Proportional rows (Indirect GA, Other Income/Expense, Other Tax) are allocated to Kapal BMS,
+                            else:
+                                # For BMS & ALJ Head Office (matches Odoo BMS & ALJ Head Office.xlsx):
+                                # Proportional rows (Indirect GA, Other Income/Expense, Other Tax) are allocated to vessels,
                                 # so they must be 0 in HO to match Odoo and avoid consolidation double-counting.
-                                is_bms_ho_excluded = bool(
+                                is_ho_excluded = bool(
                                     row.get('is_proportional')
                                     or (
                                         any(k in effective_tag.upper() or k in label_upper for k in [
@@ -351,29 +350,10 @@ class FastMatrixCompiler:
                                         and 'KAPAL' not in effective_tag.upper()
                                     )
                                 )
-                                if is_bms_ho_excluded:
+                                if is_ho_excluded:
                                     vessel_df = df.iloc[0:0]
                                 else:
                                     vessel_df = df[df['vessel_name'].isin(['ALL', 'Head Office', 'HO'])]
-                            else:
-                                # Indirect vessel overheads (Gaji Kantor, Kantor, Perjalanan Dinas, GA) are distributed to vessels, not kept in HO
-                                is_indirect_overhead = any(k in effective_tag.upper() or k in label_upper for k in [
-                                    'GAJI, JAMSOSTEK', 'PERJALANAN DINAS', 'BIAYA KANTOR', 'JASA KONSULTAN', 
-                                    'ASURANSI KENDARAAN', 'ASURANSI (KENDARAAN)', 'PENYUSUTAN (GA)', 'PENYUSUTAN GA'
-                                ])
-                                is_fin_or_other = any(k in effective_tag.upper() for k in [
-                                    'BUNGA', 'KEUANGAN', 'PROVISI', 'SERVICING', 'PENAMPUNGAN', 
-                                    'ADMIN BANK', 'SELISIH KURS', 'PAJAK', 'DENDA BANK', 'ANNUAL FEE', 'BROKER FEE'
-                                ]) or any(k in label_upper for k in [
-                                    'BUNGA', 'KEUANGAN', 'PROVISI', 'SERVICING', 'PENAMPUNGAN', 
-                                    'ADMIN BANK', 'SELISIH KURS', 'PAJAK', 'DENDA BANK', 'ANNUAL FEE', 'BROKER FEE'
-                                ])
-                                if not is_indirect_overhead and is_fin_or_other:
-                                    vessel_df = df[df['vessel_name'].isin(['ALL', 'Head Office', 'HO'])]
-                                elif not is_indirect_overhead:
-                                    vessel_df = df[df['vessel_name'].isin(['Head Office', 'HO'])]
-                                else:
-                                    vessel_df = df.iloc[0:0]
                         else:
                             if row.get('is_proportional') and 'ALL' in df['vessel_name'].values:
                                 # Proportional rows always allocate from the company-wide total ('ALL'),
