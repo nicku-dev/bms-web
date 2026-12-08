@@ -314,6 +314,7 @@ class FastMatrixCompiler:
                         )
                         if is_ho_col:
                             is_fps_ho = 'FPS' in self.template_name.upper()
+                            is_bms_ho = 'BMS' in self.template_name.upper()
                             if is_fps_ho:
                                 # For FPS Head Office (matches Odoo FPS_HO.xlsx):
                                 # Only Finance Costs (Biaya Keuangan) and Tax (Taksiran Pajak) belong in HO.
@@ -332,6 +333,28 @@ class FastMatrixCompiler:
                                     vessel_df = df[df['vessel_name'].isin(['ALL', 'Head Office', 'HO'])]
                                 else:
                                     vessel_df = df.iloc[0:0]
+                            elif is_bms_ho:
+                                # For BMS Head Office (matches Odoo BMS - Head Office.xlsx):
+                                # Proportional rows (Indirect GA, Other Income/Expense, Other Tax) are allocated to Kapal BMS,
+                                # so they must be 0 in HO to match Odoo and avoid consolidation double-counting.
+                                is_bms_ho_excluded = bool(
+                                    row.get('is_proportional')
+                                    or (
+                                        any(k in effective_tag.upper() or k in label_upper for k in [
+                                            'GAJI, JAMSOSTEK', 'PERJALANAN DINAS', 'BIAYA KANTOR', 'JASA KONSULTAN',
+                                            'ASURANSI KENDARAAN', 'ASURANSI (KENDARAAN)', 'PENYUSUTAN (GA)', 'PENYUSUTAN GA',
+                                            'PENDAPATAN BUNGA', 'JASA GIRO', 'PENDAPATAN LAIN', 'PENDAPATAN DIVIDEN',
+                                            'KLAIM ASURANSI', 'SELISIH KURS', 'ADMIN BANK', 'BIAYA LAIN-LAIN',
+                                            'PEMBULATAN', 'PAJAK LAIN', 'PBBKB'
+                                        ])
+                                        and 'KAS KAPAL' not in label_upper
+                                        and 'KAPAL' not in effective_tag.upper()
+                                    )
+                                )
+                                if is_bms_ho_excluded:
+                                    vessel_df = df.iloc[0:0]
+                                else:
+                                    vessel_df = df[df['vessel_name'].isin(['ALL', 'Head Office', 'HO'])]
                             else:
                                 # Indirect vessel overheads (Gaji Kantor, Kantor, Perjalanan Dinas, GA) are distributed to vessels, not kept in HO
                                 is_indirect_overhead = any(k in effective_tag.upper() or k in label_upper for k in [
