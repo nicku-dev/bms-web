@@ -193,28 +193,35 @@ class ReportEngine:
             
         if report_type == 'ho':
             query = f"""
-                SELECT 
+                SELECT
                     'Head Office' AS vessel_name,
-                    EXTRACT(QUARTER FROM aml.date)::int AS quarter,
-                    sum(-aml.balance * COALESCE(jad.value::numeric / 100.0, 1.0)) AS value
-                FROM account_move_line aml
-                LEFT JOIN LATERAL jsonb_each_text(aml.analytic_distribution) jad(key, value) ON TRUE
-                JOIN account_account aa ON aa.id = aml.account_id
-                {join_tags}
-                WHERE aml.parent_state = 'posted'
-                  {tag_filter}
-                  {acc_filter}
-                  AND EXTRACT(YEAR FROM aml.date) = {year}
-                  AND EXISTS (
-                      SELECT 1 
-                      FROM regexp_split_to_table(jad.key, ',') s
-                      JOIN account_analytic_account aaa ON aaa.id = s::int
-                      WHERE aaa.name->>'en_US' IN ('Head Office', 'HO') 
-                         OR aaa.name->>'id_ID' IN ('Head Office', 'HO')
-                         OR aaa.name::text ILIKE '%Head Office%' 
-                         OR aaa.name::text ILIKE '%"HO"%'
-                  )
-                GROUP BY EXTRACT(QUARTER FROM aml.date)
+                    quarter,
+                    SUM(line_val) AS value
+                FROM (
+                    SELECT
+                        aml.id,
+                        EXTRACT(QUARTER FROM aml.date)::int AS quarter,
+                        (-aml.balance) * MAX(COALESCE(jad.value::numeric / 100.0, 1.0)) AS line_val
+                    FROM account_move_line aml
+                    JOIN LATERAL jsonb_each_text(aml.analytic_distribution) jad(key, value) ON TRUE
+                    JOIN account_account aa ON aa.id = aml.account_id
+                    {join_tags}
+                    WHERE aml.parent_state = 'posted'
+                      {tag_filter}
+                      {acc_filter}
+                      AND EXTRACT(YEAR FROM aml.date) = {year}
+                      AND EXISTS (
+                          SELECT 1 
+                          FROM regexp_split_to_table(jad.key, ',') s
+                          JOIN account_analytic_account aaa ON aaa.id = s::int
+                          WHERE aaa.name->>'en_US' IN ('Head Office', 'HO') 
+                             OR aaa.name->>'id_ID' IN ('Head Office', 'HO')
+                             OR aaa.name::text ILIKE '%Head Office%' 
+                             OR aaa.name::text ILIKE '%"HO"%'
+                      )
+                    GROUP BY aml.id, EXTRACT(QUARTER FROM aml.date), aml.balance
+                ) dedup
+                GROUP BY quarter
             """
         else:
             query = f"""
