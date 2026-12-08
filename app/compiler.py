@@ -332,18 +332,23 @@ class FastMatrixCompiler:
                             else:
                                 vessel_df = df.iloc[0:0]
                         else:
-                            vessel_df = df[df['vessel_name'] == clean_vessel]
-                            if vessel_df.empty:
-                                vessel_df = df[df['vessel_name'].str.contains(clean_vessel, regex=False, na=False)]
-                            if vessel_df.empty and 'ALL' in df['vessel_name'].values:
-                                # Fallback 'ALL' applies to general indirect overhead / company-wide shared expenses (proportional rows or HO).
-                                # Direct vessel accounts belong strictly to the specific vessel and must NEVER inherit 'ALL'!
-                                is_indirect = bool(
-                                    row.get('is_proportional') 
-                                    or is_ho_col
-                                )
-                                if row.get('is_proportional') or (is_expense and is_indirect):
-                                    vessel_df = df[df['vessel_name'] == 'ALL']
+                            if row.get('is_proportional') and 'ALL' in df['vessel_name'].values:
+                                # Proportional rows always allocate from the company-wide total ('ALL'),
+                                # never from an individual vessel's direct analytic lines.
+                                vessel_df = df[df['vessel_name'] == 'ALL']
+                            else:
+                                vessel_df = df[df['vessel_name'] == clean_vessel]
+                                if vessel_df.empty:
+                                    vessel_df = df[df['vessel_name'].str.contains(clean_vessel, regex=False, na=False)]
+                                if vessel_df.empty and 'ALL' in df['vessel_name'].values:
+                                    # Fallback 'ALL' applies to general indirect overhead / company-wide shared expenses (proportional rows or HO).
+                                    # Direct vessel accounts belong strictly to the specific vessel and must NEVER inherit 'ALL'!
+                                    is_indirect = bool(
+                                        row.get('is_proportional') 
+                                        or is_ho_col
+                                    )
+                                    if row.get('is_proportional') or (is_expense and is_indirect):
+                                        vessel_df = df[df['vessel_name'] == 'ALL']
                             
                         if not vessel_df.empty:
                             if period in ['q1', 'q2', 'q3', 'q4']:
@@ -828,15 +833,17 @@ class FastMatrixCompiler:
                                     '%' in label_upper
                                 )
 
+                                is_ratio_row = is_pct_row or ('/' in expr) or ('RUPIAH PER TRIP' in label_upper)
+
                                 if (self.report_type == 'ho' or self.is_non_bms) and 'ptpj' in expr:
                                     val = 0.0
-                                # Total Kapal Terpilih columns for non-percentage rows: sum up individual ships
-                                elif 'TOTAL' in col_map[i]['vessel_name'].upper() and not is_pct_row:
+                                # Total Kapal Terpilih columns for additive (non-ratio) rows: sum up individual ships
+                                elif 'TOTAL' in col_map[i]['vessel_name'].upper() and not is_ratio_row:
                                     period = col_map[i]['period']
                                     ship_cols = [j for j, c in enumerate(col_map) if c['period'] == period and 'TOTAL' not in c['vessel_name'].upper()]
                                     val = sum((row['cells'][j].get('val') or 0.0) for j in ship_cols)
                                 # YTD Override for additive rows: sum Q1..Q4 instead of formula
-                                elif col_map[i]['period'] in ['ytd', 'total'] and ('ptpj' in expr or not is_pct_row):
+                                elif col_map[i]['period'] in ['ytd', 'total'] and ('ptpj' in expr or not is_ratio_row):
                                     vessel_name = col_map[i]['vessel_name']
                                     q_cols = [j for j, col in enumerate(col_map) if col['period'] in ['q1', 'q2', 'q3', 'q4'] and col['vessel_name'] == vessel_name]
                                     if q_cols:
@@ -884,14 +891,16 @@ class FastMatrixCompiler:
                                 '%' in label_upper
                             )
                             if is_pct:
-                                cell['val'] = val
-                                # Smart scaling: if already multiplied by 100 or scale is already in percentages (> 1.0)
+                                # Only treat as pre-scaled percentage if formula explicitly multiplies by 100.
+                                # Never divide by 100 based on abs(val) > 1.0 because legitimate ratios can exceed 100% (e.g. 176.76%).
                                 expr_str = str(cell.get('val_c', '')).lower()
-                                if '* 100' in expr_str or '*100' in expr_str or abs(val) > 1.0:
+                                if '* 100' in expr_str or '*100' in expr_str:
                                     pct_val = val
+                                    cell['val'] = val / 100.0
                                 else:
                                     pct_val = val * 100
-                                cell['val_r'] = "{:,.2f} %".format(pct_val) if abs(val) >= 0.00005 else ("0.00 %" if val == 0 else "-")
+                                    cell['val'] = val
+                                cell['val_r'] = "{:,.2f} %".format(pct_val) if abs(cell['val']) >= 0.00005 else ("0.00 %" if cell['val'] == 0 else "-")
                             else:
                                 cell['val'] = val
                                 cell['val_r'] = "{:,.2f}".format(val) if abs(val) >= 0.005 else "-"

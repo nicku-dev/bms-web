@@ -212,10 +212,9 @@ class ExcelWriter:
                     try:
                         cleaned_val = str(val).replace(',', '')
                         numeric_val = float(cleaned_val)
-                        if abs(numeric_val) < 0.005:
+                        zero_threshold = 0.00005 if num_format == percent_num_format else 0.005
+                        if abs(numeric_val) < zero_threshold:
                             numeric_val = 0.0
-                        elif num_format == percent_num_format and abs(numeric_val) > 1.0:
-                            numeric_val = numeric_val / 100.0
                         worksheet.write_number(current_row, col_idx, numeric_val, cell_fmt)
                     except (ValueError, TypeError):
                         worksheet.write_string(current_row, col_idx, str(val), cell_fmt)
