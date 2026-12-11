@@ -362,7 +362,10 @@ class FastMatrixCompiler:
                             else:
                                 vessel_df = df[df['vessel_name'] == clean_vessel]
                                 if vessel_df.empty:
-                                    vessel_df = df[df['vessel_name'].str.contains(clean_vessel, regex=False, na=False)]
+                                    # Exact normalized match only (case/whitespace insensitive) — NEVER substring str.contains,
+                                    # otherwise e.g. "TB. FPS 30" steals balances from "TB. FPS 30 / TK. FPS 18A"!
+                                    clean_norm = ' '.join(clean_vessel.split()).lower()
+                                    vessel_df = df[df['vessel_name'].fillna('').apply(lambda x: ' '.join(str(x).split()).lower() == clean_norm)]
                                 if vessel_df.empty and 'ALL' in df['vessel_name'].values:
                                     # Fallback 'ALL' applies to general indirect overhead / company-wide shared expenses (proportional rows or HO).
                                     # Direct vessel accounts belong strictly to the specific vessel and must NEVER inherit 'ALL'!
