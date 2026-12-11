@@ -56,7 +56,8 @@ class FastMatrixCompiler:
         # 2. Fetch MIS Report Queries as Objects for eval()
         self.query_vars = {}
         if self.odoo_report_id:
-            queries_data = self.engine.get_mis_report_queries(self.odoo_report_id)
+            target_yy = str(self.year)[-2:]
+            queries_data = self.engine.get_mis_report_queries(self.odoo_report_id, year=int(self.year))
             for q_name, q_fields in queries_data.items():
                 if self.report_type == 'ho' or self.is_non_bms:
                     zero_fields = {k: 0.0 for k in q_fields}
@@ -64,16 +65,19 @@ class FastMatrixCompiler:
                 else:
                     expanded_fields = dict(q_fields)
                     for k, v in q_fields.items():
-                        if '_25' in k:
-                            expanded_fields[k.replace('_25', '_26')] = v
-                        elif '_26' in k:
-                            expanded_fields[k.replace('_26', '_25')] = v
+                        m_yy = re.search(r'_(\d{2})$', k)
+                        if m_yy:
+                            expanded_fields[re.sub(r'_\d{2}$', f'_{target_yy}', k)] = v
+                            expanded_fields[re.sub(r'_\d{2}$', '_26', k)] = v
+                            expanded_fields[re.sub(r'_\d{2}$', '_25', k)] = v
                         for q_num in ['1', '2', '3', '4']:
                             if f'sumq{q_num}' in k:
                                 expanded_fields[f'sumq{q_num}'] = v
+                                expanded_fields[f'sumq{q_num}_{target_yy}'] = v
                                 expanded_fields[f'q{q_num}'] = v
                         if 'ytd' in k:
                             expanded_fields['ytd'] = v
+                            expanded_fields[f'ytd_{target_yy}'] = v
                     self.query_vars[q_name] = SimpleNamespace(**expanded_fields)
                 
         # 3. Isolate Evaluator

@@ -220,6 +220,21 @@
         </div>
       </div>
     </div>
+    <!-- Parameter: Pilih Tahun (Dinamis) -->
+    <div class="space-y-1 w-full lg:w-32 shrink-0">
+      <label class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-600" for="tahun-select">
+        <span>Tahun <span class="text-rose-500 font-bold">*</span></span>
+      </label>
+      <div class="relative group">
+        <select class="appearance-none w-full h-10 pl-3.5 pr-9 bg-slate-50/80 hover:bg-white border border-slate-200 group-hover:border-slate-300 rounded-xl text-slate-800 font-semibold text-xs focus:bg-white focus:ring-4 focus:ring-blue-500/15 focus:border-blue-600 transition shadow-inner cursor-pointer" id="tahun-select">
+        </select>
+        <div class="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none text-slate-400 group-hover:text-slate-600 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path d="M19 9l-7 7-7-7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+          </svg>
+        </div>
+      </div>
+    </div>
     <!-- Action Button: Buat Laporan -->
     <div class="w-full lg:w-auto shrink-0 flex items-center lg:justify-end gap-x-4 mt-2 lg:mt-0">
       <button id="btn-cancel-report" class="hidden relative group inline-flex items-center justify-center w-full lg:w-auto px-5 h-10 bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold text-xs rounded-xl transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-rose-200 cursor-pointer" type="button">
@@ -456,11 +471,11 @@
                 <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap">Keterangan</th>
                 <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap">Model Name</th>
                 <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap">Code</th>
-                <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap text-right">Q1 2026</th>
-                <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap text-right">Q2 2026</th>
-                <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap text-right">Q3 2026</th>
-                <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap text-right">Q4 2026</th>
-                <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap text-right">YTD 2026</th>
+                <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap text-right">Q1</th>
+                <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap text-right">Q2</th>
+                <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap text-right">Q3</th>
+                <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap text-right">Q4</th>
+                <th class="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap text-right">YTD</th>
               </tr>
             </thead>
             <tbody id="reference-tbody" class="divide-y divide-slate-200/70 tabular-nums font-mono text-[12px] bg-white">
@@ -495,8 +510,43 @@
 </footer>
 <!-- END: Footer -->
 <script>
+  async function loadDynamicYears(companyId = null) {
+    const sel = document.getElementById('tahun-select');
+    if (!sel) return;
+    const curYear = new Date().getFullYear();
+    const prevVal = sel.value || String(curYear);
+    let years = [];
+    for (let y = curYear + 2; y >= curYear - 3; y--) years.push(y);
+    try {
+      const url = companyId ? `/api/years?company_id=${companyId}` : '/api/years';
+      const res = await fetch(url);
+      const data = await res.json();
+      if (res.ok && data.status === 'success' && Array.isArray(data.years) && data.years.length > 0) {
+        years = data.years;
+      }
+    } catch (e) { /* fallback range */ }
+    sel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
+    sel.value = years.includes(parseInt(prevVal)) ? prevVal : String(curYear);
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    loadDynamicYears();
+    const lapSel = document.getElementById('laporan-select');
+    if (lapSel) {
+      lapSel.addEventListener('change', () => {
+        const txt = lapSel.options[lapSel.selectedIndex]?.text || '';
+        const m = txt.match(/\b(20\d{2})\b/);
+        const yrSel = document.getElementById('tahun-select');
+        if (m && yrSel && Array.from(yrSel.options).some(o => o.value === m[1])) {
+          yrSel.value = m[1];
+        }
+      });
+    }
+  });
+
   document.getElementById('perusahaan-select').addEventListener('change', async (e) => {
     const companyId = e.target.value;
+    loadDynamicYears(companyId);
     const reportSelect = document.getElementById('laporan-select');
     
     if (!companyId) {
@@ -569,6 +619,8 @@
     const reportSelect = document.getElementById('laporan-select');
     const reportTemplate = reportSelect.value;
     const reportName = reportSelect.options[reportSelect.selectedIndex]?.text || "Laporan";
+    const selectedYearVal = document.getElementById('tahun-select')?.value;
+    const selectedYear = selectedYearVal ? parseInt(selectedYearVal) : null;
     const forceRefresh = false;
     
     // UI Reset
@@ -591,7 +643,7 @@
       const response = await fetch('/api/generate_report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ company_id: companyId, template: reportTemplate, template_name: reportName, force_refresh: forceRefresh }),
+        body: JSON.stringify({ company_id: companyId, template: reportTemplate, template_name: reportName, year: selectedYear, force_refresh: forceRefresh }),
         signal: currentAbortController.signal
       });
       const data = await response.json();

@@ -700,7 +700,7 @@
         }
         
         // Sync year
-        let year = document.getElementById('rec_year').value || '2026';
+        let year = document.getElementById('rec_year').value || String(new Date().getFullYear());
         document.getElementById('date_from').value = `${year}-01-01`;
         document.getElementById('date_to').value = `${year}-12-31`;
 
@@ -860,6 +860,13 @@
         if (compSel) {
             loadTagsForCompany(compSel);
         }
+        const curY = new Date().getFullYear();
+        const ry = document.getElementById('rec_year');
+        const df = document.getElementById('date_from');
+        const dt = document.getElementById('date_to');
+        if (ry) ry.value = String(curY);
+        if (df) df.value = `${curY}-01-01`;
+        if (dt) dt.value = `${curY}-12-31`;
     });
 </script>
 </body>

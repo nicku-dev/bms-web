@@ -88,6 +88,22 @@ class ReportEngine:
                 self._account_code_column = 'code'
         return self._account_code_column
 
+    def get_available_years(self) -> list[int]:
+        """Returns available fiscal years dynamically from posted GL entries combined with [current-2 .. current+2]."""
+        import datetime
+        cur_year = datetime.date.today().year
+        years = set(range(cur_year - 2, cur_year + 3))
+        try:
+            q = "SELECT DISTINCT EXTRACT(YEAR FROM date)::int AS y FROM account_move_line WHERE parent_state = 'posted' AND date IS NOT NULL ORDER BY y DESC"
+            df = self.conn.execute(f"SELECT * FROM postgres_query('pg', '{q.replace(chr(39), chr(39)*2)}')").df()
+            for y in df['y'].dropna().tolist():
+                yi = int(y)
+                if 2000 <= yi <= 2100:
+                    years.add(yi)
+        except Exception as e:
+            print("Error get_available_years:", e)
+        return sorted(years, reverse=True)
+
     def get_all_tags(self) -> list[str]:
         """Fetches all unique account tags that are strictly joined between CoA (account_account) and account_account_tag."""
         query = """
@@ -401,7 +417,7 @@ class ReportEngine:
             print("Error get_kpi_tpj_kapal_terpilih:", e)
             return pd.DataFrame(columns=['quarter', 'value'])
 
-    def get_mis_report_queries(self, report_id: int) -> dict:
+    def get_mis_report_queries(self, report_id: int, year: Optional[int] = None) -> dict:
         """
         Dynamically fetches the queries defined in the MIS Report template in Odoo.
         Returns a nested dict: { query_name: { field_name: value } }
@@ -468,16 +484,26 @@ class ReportEngine:
                 }
                 
                 if q_name in custom_tags:
+                    import datetime, re
                     tag_name = custom_tags[q_name]
-                    target_year = 2026
-                    for f in fields:
-                        fn = str(f.get('name', ''))
-                        if '_25' in fn:
-                            target_year = 2025
-                            break
-                        elif '_26' in fn:
-                            target_year = 2026
-                            break
+                    if year is not None:
+                        target_year = int(year)
+                    else:
+                        target_year = datetime.date.today().year
+                        for f in fields:
+                            m_yy = re.search(r'_(\d{2})\b', str(f.get('name', '')))
+                            if m_yy:
+                                target_year = 2000 + int(m_yy.group(1))
+                                break
+                    yy = str(target_year)[-2:]
+                    extra_yy_cols = ""
+                    if yy not in ('25', '26'):
+                        extra_yy_cols = f""",
+                                COALESCE(SUM(CASE WHEN EXTRACT(QUARTER FROM aml.date) = 1 THEN aml.balance ELSE 0 END), 0) as sumq1_{yy},
+                                COALESCE(SUM(CASE WHEN EXTRACT(QUARTER FROM aml.date) = 2 THEN aml.balance ELSE 0 END), 0) as sumq2_{yy},
+                                COALESCE(SUM(CASE WHEN EXTRACT(QUARTER FROM aml.date) = 3 THEN aml.balance ELSE 0 END), 0) as sumq3_{yy},
+                                COALESCE(SUM(CASE WHEN EXTRACT(QUARTER FROM aml.date) = 4 THEN aml.balance ELSE 0 END), 0) as sumq4_{yy},
+                                COALESCE(SUM(aml.balance), 0) as ytd_{yy}"""
                     fetch_sql = f"""
                         WITH custom_view AS (
                             SELECT 
@@ -493,7 +519,7 @@ class ReportEngine:
                                 COALESCE(SUM(CASE WHEN EXTRACT(QUARTER FROM aml.date) = 2 THEN aml.balance ELSE 0 END), 0) as sumq2_26,
                                 COALESCE(SUM(CASE WHEN EXTRACT(QUARTER FROM aml.date) = 3 THEN aml.balance ELSE 0 END), 0) as sumq3_26,
                                 COALESCE(SUM(CASE WHEN EXTRACT(QUARTER FROM aml.date) = 4 THEN aml.balance ELSE 0 END), 0) as sumq4_26,
-                                COALESCE(SUM(aml.balance), 0) as ytd_26,
+                                COALESCE(SUM(aml.balance), 0) as ytd_26{extra_yy_cols},
                                 COALESCE(SUM(CASE WHEN EXTRACT(QUARTER FROM aml.date) = 1 THEN aml.balance ELSE 0 END), 0) as sumq1,
                                 COALESCE(SUM(CASE WHEN EXTRACT(QUARTER FROM aml.date) = 2 THEN aml.balance ELSE 0 END), 0) as sumq2,
                                 COALESCE(SUM(CASE WHEN EXTRACT(QUARTER FROM aml.date) = 3 THEN aml.balance ELSE 0 END), 0) as sumq3,

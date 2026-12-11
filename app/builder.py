@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Body, Response, UploadFil
 from sqlalchemy.orm import Session
 from datetime import datetime
 from typing import Optional, List, Dict, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import json
 import re
 from .db import get_db
@@ -187,7 +187,7 @@ def list_templates(company_id: Optional[str] = None, db: Session = Depends(get_d
             "name": t.name,
             "vessels_count": len(cfg.get("vessels", [])),
             "rows_count": len(cfg.get("rows", [])),
-            "year": cfg.get("year", "2026"),
+            "year": cfg.get("year", str(__import__('datetime').date.today().year)),
             "created_at": t.created_at,
             "updated_at": t.updated_at
         })
@@ -606,7 +606,7 @@ async def import_template_excel(
 
 class PreviewRequest(BaseModel):
     company_id: int
-    year: str = "2026"
+    year: str = Field(default_factory=lambda: str(__import__('datetime').date.today().year))
     vessels: List[Dict[str, Any]]
     rows: List[Dict[str, Any]]
     include_total_vessel: bool = True

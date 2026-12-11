@@ -271,7 +271,8 @@ async def api_admin_references(request: Request):
             views = con.execute(query).fetchall()
             
             for var_name, odoo_model, sql_view in views:
-                view_year = "2026" if "26" in sql_view else ("2025" if "25" in sql_view else "Auto")
+                m_view_yy = re.search(r'(\d{2})$', sql_view)
+                view_year = f"20{m_view_yy.group(1)}" if m_view_yy else "Auto"
                 if year_filter != "all" and year_filter != view_year:
                     continue
                 
@@ -315,11 +316,12 @@ async def api_admin_references(request: Request):
                     }
                     if var_name in custom_tags:
                         tag_name = custom_tags[var_name]
+                        ref_year = int(year_filter) if year_filter.isdigit() else (int(view_year) if view_year.isdigit() else datetime.date.today().year)
                         data_query = f"""
                             WITH custom_view AS (
                                 SELECT 
                                     1 as id,
-                                    '2026-12-31'::date as date,
+                                    '{ref_year}-12-31'::date as date,
                                     '{tag_name}' as keterangan,
                                     COALESCE(SUM(CASE WHEN EXTRACT(QUARTER FROM aml.date) = 1 THEN aml.balance ELSE 0 END), 0) as {q1_col or 'sumq1_25'},
                                     COALESCE(SUM(CASE WHEN EXTRACT(QUARTER FROM aml.date) = 2 THEN aml.balance ELSE 0 END), 0) as {q2_col or 'sumq2_25'},
@@ -498,10 +500,37 @@ async def api_admin_test_connection(req: TestConnectionRequest):
     finally:
         db.close()
 
+@app.get("/api/years")
+async def api_get_years(request: Request, company_id: Optional[int] = None):
+    """Returns dynamic list of fiscal years from posted GL entries + [current-2 .. current+2]."""
+    import datetime
+    cur_year = datetime.date.today().year
+    fallback_years = sorted(range(cur_year - 2, cur_year + 3), reverse=True)
+    db = SessionLocal()
+    try:
+        comp = None
+        if company_id:
+            comp = db.query(Company).filter(Company.id == company_id, Company.is_active == True).first()
+        if not comp:
+            comp = db.query(Company).filter(Company.is_active == True).first()
+        if comp and comp.target_db_name:
+            from app.engine import ReportEngine
+            eng = ReportEngine(comp.target_db_name, pg_kwargs=comp.get_pg_kwargs())
+            years = eng.get_available_years()
+            eng.close()
+            return {"status": "success", "years": years, "default_year": cur_year}
+    except Exception as e:
+        print("Error /api/years:", e)
+    finally:
+        db.close()
+    return {"status": "success", "years": fallback_years, "default_year": cur_year}
+
+
 class ReportRequest(BaseModel):
     company_id: int
     template: str
     template_name: str
+    year: Optional[int] = None
     force_refresh: bool = False
 
 @app.post("/api/generate_report")
@@ -568,19 +597,24 @@ async def api_generate_report(req: ReportRequest, request: Request):
         rows = cfg.get("rows", [])
         include_total = cfg.get("include_total_vessel", True)
         
-        # Determine year: from config, or from template_name, fallback to current year
-        year = cfg.get("year")
-        if not year:
-            year_match = re.search(r'\d{4}', req.template_name or template_record.name)
-            year = int(year_match.group()) if year_match else datetime.date.today().year
+        # Determine year: explicit req.year (Dashboard dropdown) > template config > template name > current year
+        if req.year:
+            year = int(req.year)
         else:
-            year = int(year)
+            year = cfg.get("year")
+            if not year:
+                year_match = re.search(r'\d{4}', req.template_name or template_record.name)
+                year = int(year_match.group()) if year_match else datetime.date.today().year
+            else:
+                year = int(year)
 
         from app.builder import build_and_compile_matrix
         matrix = build_and_compile_matrix(company, str(year), vessels, rows, db, template_name=template_record.name, include_total_vessel=include_total)
         compile_status = "OK (Live Matrix Compiler)"
         
         report_display_name = template_record.name
+        if re.search(r'\b20\d{2}\b', report_display_name):
+            report_display_name = re.sub(r'\b20\d{2}\b', str(year), report_display_name)
         clean_name = report_display_name.replace(' ', '_').replace('/', '_')
         
         if str(year) in clean_name:
