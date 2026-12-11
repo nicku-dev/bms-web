@@ -2619,23 +2619,28 @@
         const sel = document.getElementById('year-select');
         if (!sel) return;
         const curYear = new Date().getFullYear();
-        const prevVal = preferredYear || sel.value || String(curYear);
+        const initialVal = preferredYear || sel.value || String(curYear);
         let years = [];
         for (let y = curYear + 2; y >= curYear - 3; y--) years.push(y);
+        if (initialVal && !years.includes(parseInt(initialVal))) {
+            years.push(parseInt(initialVal));
+            years.sort((a, b) => b - a);
+        }
+        // Populate synchronously first so dropdown is never empty while fetching
+        sel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
+        sel.value = String(initialVal);
+
         try {
             const url = companyId ? `/api/years?company_id=${companyId}` : '/api/years';
             const res = await fetch(url);
             const data = await res.json();
             if (res.ok && data.status === 'success' && Array.isArray(data.years) && data.years.length > 0) {
-                years = data.years;
+                const currentChosen = preferredYear || sel.value || String(curYear);
+                const merged = Array.from(new Set([...data.years, parseInt(currentChosen)])).filter(Boolean).sort((a, b) => b - a);
+                sel.innerHTML = merged.map(y => `<option value="${y}">${y}</option>`).join('');
+                sel.value = String(currentChosen);
             }
-        } catch (e) { /* use fallback range */ }
-        if (prevVal && !years.includes(parseInt(prevVal))) {
-            years.push(parseInt(prevVal));
-            years.sort((a, b) => b - a);
-        }
-        sel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
-        sel.value = String(prevVal);
+        } catch (e) { /* keep synchronous fallback range */ }
     }
 
     function onBuilderYearChange(newYear) {
