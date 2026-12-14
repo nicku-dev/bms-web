@@ -606,16 +606,16 @@ class FastMatrixCompiler:
                 env_vars[i]['prop_tpj'] = 0.0
                 env_vars[i]['ptpj'] = 0.0
             elif tpj_t != 0:
-                env_vars[i]['prop_tpj'] = round(tpj / tpj_t, 4)
-                env_vars[i]['ptpj'] = round(tpj / tpj_t, 4)
+                env_vars[i]['prop_tpj'] = tpj / tpj_t
+                env_vars[i]['ptpj'] = tpj / tpj_t
             elif tpj_s != 0:
-                env_vars[i]['prop_tpj'] = round(tpj / tpj_s, 4)
-                env_vars[i]['ptpj'] = round(tpj / tpj_s, 4)
+                env_vars[i]['prop_tpj'] = tpj / tpj_s
+                env_vars[i]['ptpj'] = tpj / tpj_s
             else:
                 env_vars[i]['prop_tpj'] = 0.0
                 env_vars[i]['ptpj'] = 0.0
 
-            env_vars[i]['prop_tpj_terpilih'] = round(tpj / tpj_t, 4) if tpj_t != 0 else 0.0
+            env_vars[i]['prop_tpj_terpilih'] = (tpj / tpj_t) if tpj_t != 0 else 0.0
             env_vars[i]['kpi_tpj_semua'] = env_vars[i]['tpj_semua']
             env_vars[i]['kpi_tpj_terpilih'] = env_vars[i]['tpj_terpilih']
 
@@ -891,8 +891,6 @@ class FastMatrixCompiler:
                             # (only the row that owns the variable; children never overwrite parents).
                             var_name = parts[0].strip()
                             var_name_clean = var_name.split('.')[0]
-                            if 'PROPORTIONAL TPJ' in label_upper or 'PROPORSIONAL TPJ' in label_upper or var_name_clean.lower() in ['ptpj', 'prop_tpj', 'r_74', 'r36']:
-                                val = round(val, 4)
 
                             if var_owner.get((i, var_name_clean)) == row_idx or (i, var_name_clean) not in var_owner:
                                 env_vars[i][var_name_clean] = val
