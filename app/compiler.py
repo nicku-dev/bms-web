@@ -318,46 +318,34 @@ class FastMatrixCompiler:
                         )
                         if is_ho_col:
                             is_fps_ho = 'FPS' in self.template_name.upper()
-                            if is_fps_ho:
-                                # For FPS Head Office (matches Odoo FPS_HO.xlsx):
-                                # Only Finance Costs (Biaya Keuangan) and Tax (Taksiran Pajak) belong in HO.
-                                # Direct vessel costs, indirect GA overheads, and Other Income/Expense are 0 in HO.
-                                is_fps_ho_allowed = (
+                            # For Head Office (FPS, BMS & ALJ):
+                            # Direct operational costs (Biaya Variabel & Biaya Tetap) and Finance Costs
+                            # posted to the 'Head Office' / 'HO' analytic account belong in HO.
+                            # Proportional rows (Indirect GA, Other Income/Expense) are allocated to vessels,
+                            # so they must be 0 in HO to match Odoo and avoid consolidation double-counting.
+                            is_ho_excluded = bool(
+                                row.get('is_proportional')
+                                or (
                                     any(k in effective_tag.upper() or k in label_upper for k in [
-                                        'BIAYA BUNGA', 'BUNGA PINJAMAN', 'KEUANGAN', 'PROVISI',
-                                        'UPFRONT', 'UPRONT', 'SERVICING', 'PENAMPUNGAN',
-                                        'BROKER FEE', 'ANNUAL FEE', 'DENDA BANK', 'PAJAK'
+                                        'GAJI, JAMSOSTEK', 'PERJALANAN DINAS', 'BIAYA KANTOR', 'JASA KONSULTAN',
+                                        'ASURANSI KENDARAAN', 'ASURANSI (KENDARAAN)', 'PENYUSUTAN (GA)', 'PENYUSUTAN GA',
+                                        'PENDAPATAN BUNGA', 'JASA GIRO', 'PENDAPATAN LAIN', 'PENDAPATAN DIVIDEN',
+                                        'KLAIM ASURANSI', 'SELISIH KURS', 'ADMIN BANK', 'BIAYA LAIN-LAIN',
+                                        'PEMBULATAN', 'PAJAK LAIN', 'PBBKB'
                                     ])
-                                    and 'PENDAPATAN BUNGA' not in label_upper
-                                    and 'PENDAPATAN BUNGA' not in effective_tag.upper()
-                                    and 'JASA GIRO' not in label_upper
+                                    and 'KAS KAPAL' not in label_upper
+                                    and 'KAPAL' not in effective_tag.upper()
                                 )
-                                if is_fps_ho_allowed:
-                                    vessel_df = df[df['vessel_name'].isin(['ALL', 'Head Office', 'HO'])]
-                                else:
-                                    vessel_df = df.iloc[0:0]
+                            )
+                            # For FPS Head Office, Beban Pajak Lain-lain (e.g. 9000019000) posted to HO analytic
+                            # is reported directly in Head Office (matches Odoo MIS Builder Head Office).
+                            if is_fps_ho and ('PAJAK' in effective_tag.upper() or 'PAJAK' in label_upper):
+                                is_ho_excluded = False
+
+                            if is_ho_excluded:
+                                vessel_df = df.iloc[0:0]
                             else:
-                                # For BMS & ALJ Head Office (matches Odoo BMS & ALJ Head Office.xlsx):
-                                # Proportional rows (Indirect GA, Other Income/Expense, Other Tax) are allocated to vessels,
-                                # so they must be 0 in HO to match Odoo and avoid consolidation double-counting.
-                                is_ho_excluded = bool(
-                                    row.get('is_proportional')
-                                    or (
-                                        any(k in effective_tag.upper() or k in label_upper for k in [
-                                            'GAJI, JAMSOSTEK', 'PERJALANAN DINAS', 'BIAYA KANTOR', 'JASA KONSULTAN',
-                                            'ASURANSI KENDARAAN', 'ASURANSI (KENDARAAN)', 'PENYUSUTAN (GA)', 'PENYUSUTAN GA',
-                                            'PENDAPATAN BUNGA', 'JASA GIRO', 'PENDAPATAN LAIN', 'PENDAPATAN DIVIDEN',
-                                            'KLAIM ASURANSI', 'SELISIH KURS', 'ADMIN BANK', 'BIAYA LAIN-LAIN',
-                                            'PEMBULATAN', 'PAJAK LAIN', 'PBBKB'
-                                        ])
-                                        and 'KAS KAPAL' not in label_upper
-                                        and 'KAPAL' not in effective_tag.upper()
-                                    )
-                                )
-                                if is_ho_excluded:
-                                    vessel_df = df.iloc[0:0]
-                                else:
-                                    vessel_df = df[df['vessel_name'].isin(['ALL', 'Head Office', 'HO'])]
+                                vessel_df = df[df['vessel_name'].isin(['ALL', 'Head Office', 'HO'])]
                         else:
                             if row.get('is_proportional') and 'ALL' in df['vessel_name'].values:
                                 # Proportional rows always allocate from the company-wide total ('ALL'),
