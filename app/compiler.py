@@ -317,12 +317,11 @@ class FastMatrixCompiler:
                             or clean_vessel.upper() in ['HO', 'HEAD OFFICE']
                         )
                         if is_ho_col:
-                            is_fps_ho = 'FPS' in self.template_name.upper()
                             # For Head Office (FPS, BMS & ALJ):
                             # Direct operational costs (Biaya Variabel & Biaya Tetap) and Finance Costs
                             # posted to the 'Head Office' / 'HO' analytic account belong in HO.
-                            # Proportional rows (Indirect GA, Other Income/Expense) are allocated to vessels,
-                            # so they must be 0 in HO to match Odoo and avoid consolidation double-counting.
+                            # Proportional rows (Indirect GA, Other Income/Expense, Other Tax) are allocated to vessels,
+                            # so they must be 0 in HO to avoid consolidation double-counting.
                             is_ho_excluded = bool(
                                 row.get('is_proportional')
                                 or (
@@ -337,10 +336,6 @@ class FastMatrixCompiler:
                                     and 'KAPAL' not in effective_tag.upper()
                                 )
                             )
-                            # For FPS Head Office, Beban Pajak Lain-lain (e.g. 9000019000) posted to HO analytic
-                            # is reported directly in Head Office (matches Odoo MIS Builder Head Office).
-                            if is_fps_ho and ('PAJAK' in effective_tag.upper() or 'PAJAK' in label_upper):
-                                is_ho_excluded = False
 
                             if is_ho_excluded:
                                 vessel_df = df.iloc[0:0]
